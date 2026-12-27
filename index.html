@@ -1,0 +1,1453 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LearnLog — Personal Learning Tracker</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Render Static Site Runtime Config (optional; falls back gracefully when missing locally) -->
+  <script src="config.js" onerror="console.info('No config.js found; using saved settings or local mode.')"></script>
+  <!-- Supabase JS SDK v2 -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            surface: {
+              light: '#ffffff',
+              dark: '#141518',
+            },
+            canvas: {
+              light: '#f7f8fa',
+              dark: '#0d0e11',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(156, 163, 175, 0.3);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(156, 163, 175, 0.5);
+    }
+    .line-clamp-3 {
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+  </style>
+</head>
+<body class="bg-canvas-light dark:bg-canvas-dark text-zinc-900 dark:text-zinc-100 font-sans antialiased transition-colors duration-200 min-h-screen flex flex-col">
+
+  <!-- Top Navigation Bar -->
+  <header class="sticky top-0 z-30 border-b border-zinc-200 dark:border-zinc-800/80 bg-white/80 dark:bg-canvas-dark/80 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <!-- Brand + Live Sync Status Badge -->
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center shadow-sm shadow-indigo-500/20 text-white shrink-0">
+          <i data-lucide="book-open-check" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="text-base font-semibold tracking-tight leading-none truncate">LearnLog</h1>
+            <button
+              id="sync-status-btn"
+              onclick="openSupabaseModal()"
+              title="Configure Supabase Sync"
+              class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border transition-colors cursor-pointer shrink-0 bg-zinc-100 dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400"
+            >
+              <span id="sync-status-dot" class="w-1.5 h-1.5 rounded-full bg-zinc-400"></span>
+              <span id="sync-status-text">Local Mode</span>
+            </button>
+          </div>
+          <p class="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 hidden sm:block">Personal Knowledge &amp; Revision OS</p>
+        </div>
+      </div>
+
+      <!-- Desktop Tabs -->
+      <nav class="hidden md:flex items-center gap-1 bg-zinc-100 dark:bg-zinc-900 p-1 rounded-xl border border-zinc-200/80 dark:border-zinc-800">
+        <button id="tab-dashboard" onclick="switchTab('dashboard')" class="tab-btn px-3.5 py-1.5 rounded-lg text-sm font-medium transition-all flex items-center gap-2">
+          <i data-lucide="layout-grid" class="w-4 h-4"></i> All Learnings
+        </button>
+        <button id="tab-review" onclick="switchTab('review')" class="tab-btn px-3.5 py-1.5 rounded-lg text-sm font-medium transition-all flex items-center gap-2">
+          <i data-lucide="rotate-ccw" class="w-4 h-4"></i> Review Queue
+          <span id="review-badge-count" class="ml-0.5 px-1.5 py-0.5 text-[11px] rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 font-semibold">0</span>
+        </button>
+      </nav>
+
+      <!-- Right Actions -->
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <button onclick="openSupabaseModal()" title="Supabase Sync Settings" class="p-2 rounded-lg text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/80 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors">
+          <i data-lucide="database" class="w-4 h-4"></i>
+        </button>
+        <button onclick="exportData()" title="Export JSON Backup" class="p-2 rounded-lg text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/80 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors">
+          <i data-lucide="download" class="w-4 h-4"></i>
+        </button>
+        <label title="Import JSON Backup" class="p-2 rounded-lg text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/80 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors cursor-pointer">
+          <i data-lucide="upload" class="w-4 h-4"></i>
+          <input type="file" id="import-file" accept=".json" class="hidden" onchange="importData(event)" />
+        </label>
+        <button onclick="openClearModal()" title="Clear All Local Entries" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors">
+          <i data-lucide="trash-2" class="w-4 h-4"></i>
+          <span class="hidden lg:inline">Clear Local</span>
+        </button>
+        <div class="h-5 w-px bg-zinc-200 dark:bg-zinc-800 mx-0.5 hidden sm:block"></div>
+        <button id="theme-toggle" onclick="toggleTheme()" title="Toggle Light/Dark Mode" class="p-2 rounded-lg text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/80 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors">
+          <i data-lucide="sun" class="w-4 h-4 hidden dark:block"></i>
+          <i data-lucide="moon" class="w-4 h-4 block dark:hidden"></i>
+        </button>
+        <button onclick="openEntryModal()" class="ml-1 inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.98] text-white text-sm font-medium shadow-sm shadow-indigo-600/20 transition-all">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">Log Learning</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Tabs -->
+    <div class="flex md:hidden border-t border-zinc-200 dark:border-zinc-800 px-4 py-2 gap-2 bg-white dark:bg-canvas-dark">
+      <button id="tab-dashboard-mobile" onclick="switchTab('dashboard')" class="flex-1 py-1.5 px-3 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5">
+        <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i> All Learnings
+      </button>
+      <button id="tab-review-mobile" onclick="switchTab('review')" class="flex-1 py-1.5 px-3 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5">
+        <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Review Queue
+        <span id="review-badge-count-mobile" class="px-1.5 py-0.2 text-[10px] rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 font-semibold">0</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- Dashboard Stats & Category Progress -->
+    <section id="stats-section" class="space-y-4">
+      <div class="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
+        <div class="bg-surface-light dark:bg-surface-dark border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl p-4 shadow-sm">
+          <div class="flex items-center justify-between text-zinc-500 dark:text-zinc-400 text-xs font-medium">
+            <span>Total Topics</span>
+            <i data-lucide="layers" class="w-4 h-4 text-indigo-500"></i>
+          </div>
+          <p id="stat-total" class="text-2xl font-bold mt-2 tracking-tight">0</p>
+        </div>
+
+        <div class="bg-surface-light dark:bg-surface-dark border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl p-4 shadow-sm">
+          <div class="flex items-center justify-between text-zinc-500 dark:text-zinc-400 text-xs font-medium">
+            <span>Mastered</span>
+            <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-500"></i>
+          </div>
+          <p id="stat-mastered" class="text-2xl font-bold mt-2 tracking-tight text-emerald-600 dark:text-emerald-400">0</p>
+        </div>
+
+        <div class="bg-surface-light dark:bg-surface-dark border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl p-4 shadow-sm">
+          <div class="flex items-center justify-between text-zinc-500 dark:text-zinc-400 text-xs font-medium">
+            <span>In Progress</span>
+            <i data-lucide="clock" class="w-4 h-4 text-blue-500"></i>
+          </div>
+          <p id="stat-inprogress" class="text-2xl font-bold mt-2 tracking-tight text-blue-600 dark:text-blue-400">0</p>
+        </div>
+
+        <div class="bg-surface-light dark:bg-surface-dark border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl p-4 shadow-sm">
+          <div class="flex items-center justify-between text-zinc-500 dark:text-zinc-400 text-xs font-medium">
+            <span>Needs Review</span>
+            <i data-lucide="alert-circle" class="w-4 h-4 text-amber-500"></i>
+          </div>
+          <p id="stat-review" class="text-2xl font-bold mt-2 tracking-tight text-amber-600 dark:text-amber-400">0</p>
+        </div>
+
+        <div class="col-span-2 lg:col-span-1 bg-surface-light dark:bg-surface-dark border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl p-4 shadow-sm flex flex-col justify-between">
+          <div class="flex items-center justify-between text-zinc-500 dark:text-zinc-400 text-xs font-medium">
+            <span>Streak &amp; Hours</span>
+            <i data-lucide="flame" class="w-4 h-4 text-orange-500"></i>
+          </div>
+          <div class="flex items-baseline justify-between mt-2">
+            <span class="text-xl font-bold tracking-tight"><span id="stat-hours">0</span><span class="text-xs font-normal text-zinc-500 ml-0.5">hrs</span></span>
+            <span class="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full bg-orange-500/10 text-orange-600 dark:text-orange-400">
+              <span id="stat-streak">0</span>d streak
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Category Breakdown Progress Bar -->
+      <div class="bg-surface-light dark:bg-surface-dark border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl p-4 sm:p-5 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Category Breakdown</h2>
+          <span id="overall-mastery-label" class="text-xs text-zinc-500 dark:text-zinc-400 font-medium">0% mastered</span>
+        </div>
+        <div id="category-bar" class="w-full h-2.5 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden flex"></div>
+        <div id="category-legend" class="flex flex-wrap gap-x-5 gap-y-2 mt-3 text-xs"></div>
+      </div>
+    </section>
+
+    <!-- DASHBOARD VIEW (All Learnings) -->
+    <section id="view-dashboard" class="space-y-4">
+      <div class="flex flex-col lg:flex-row gap-3 lg:items-center lg:justify-between">
+        <div class="relative flex-1 max-w-md">
+          <i data-lucide="search" class="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+          <input
+            type="text"
+            id="search-input"
+            oninput="render()"
+            placeholder="Search title, notes, or #tags..."
+            class="w-full pl-10 pr-4 py-2 text-sm rounded-xl bg-surface-light dark:bg-surface-dark border border-zinc-200 dark:border-zinc-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 transition-all"
+          />
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="sort-select" onchange="render()" class="text-xs sm:text-sm px-3 py-2 rounded-xl bg-surface-light dark:bg-surface-dark border border-zinc-200 dark:border-zinc-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 text-zinc-700 dark:text-zinc-200">
+            <option value="newest">Sort: Newest Added</option>
+            <option value="oldest">Sort: Oldest Added</option>
+            <option value="confidence-asc">Confidence: Low → High</option>
+            <option value="confidence-desc">Confidence: High → Low</option>
+            <option value="hours-desc">Most Hours</option>
+            <option value="title-asc">Title: A → Z</option>
+          </select>
+
+          <div class="flex items-center p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+            <button id="view-grid-btn" onclick="setViewMode('grid')" title="Card Grid View" class="p-1.5 rounded-lg transition-colors">
+              <i data-lucide="grid" class="w-4 h-4"></i>
+            </button>
+            <button id="view-table-btn" onclick="setViewMode('table')" title="Compact Table View" class="p-1.5 rounded-lg transition-colors">
+              <i data-lucide="list" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex flex-col sm:flex-row sm:items-center gap-3 pb-1">
+        <div class="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0" id="category-filters"></div>
+        <div class="hidden sm:block h-4 w-px bg-zinc-200 dark:bg-zinc-800"></div>
+        <div class="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0" id="status-filters"></div>
+      </div>
+
+      <div id="entries-container"></div>
+    </section>
+
+    <!-- REVIEW QUEUE VIEW (Spaced Repetition) -->
+    <section id="view-review" class="hidden space-y-4">
+      <div class="bg-amber-500/10 border border-amber-500/20 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-start gap-3">
+          <div class="p-2 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400">
+            <i data-lucide="sparkles" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h2 class="text-sm font-semibold text-amber-900 dark:text-amber-200">Spaced Repetition Review Queue</h2>
+            <p class="text-xs text-amber-800/80 dark:text-amber-300/80 mt-0.5">
+              Topics marked <strong>Needs Review</strong> or with <strong>confidence ≤ 3 stars</strong> appear here. Click <em>Mark Reviewed (+1 Star)</em> to boost confidence (up to 5), update the review date to today, and auto-promote to <strong>Mastered</strong> at 5 stars.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div id="review-container" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+    </section>
+
+  </main>
+
+  <!-- Add / Edit Learning Modal -->
+  <div id="entry-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+    <div class="bg-surface-light dark:bg-surface-dark border border-zinc-200 dark:border-zinc-800 rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+        <h3 id="modal-title" class="text-base font-semibold">Log New Learning</h3>
+        <button onclick="closeEntryModal()" class="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form id="entry-form" onsubmit="handleSaveEntry(event)" class="p-6 overflow-y-auto space-y-4">
+        <input type="hidden" id="entry-id" />
+
+        <div>
+          <label class="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">Title <span class="text-red-500">*</span></label>
+          <input
+            type="text"
+            id="entry-title"
+            required
+            placeholder="e.g., Go Escape Analysis &amp; Stack vs Heap"
+            class="w-full px-3.5 py-2.5 text-sm rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700/80 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500"
+          />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">Category</label>
+            <input
+              type="text"
+              id="entry-category"
+              list="category-suggestions"
+              value="System Design"
+              placeholder="e.g., System Design"
+              class="w-full px-3.5 py-2.5 text-sm rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700/80 focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+            />
+            <datalist id="category-suggestions">
+              <option value="System Design"></option>
+              <option value="Go & Backend"></option>
+              <option value="Rust & Internals"></option>
+              <option value="Databases"></option>
+              <option value="General"></option>
+            </datalist>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">Status</label>
+            <select id="entry-status" class="w-full px-3.5 py-2.5 text-sm rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700/80 focus:outline-none focus:ring-2 focus:ring-indigo-500/40">
+              <option value="Not Started">Not Started</option>
+              <option value="In Progress">In Progress</option>
+              <option value="Needs Review">Needs Review</option>
+              <option value="Mastered">Mastered</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">Confidence Level</label>
+            <div id="star-picker" class="flex items-center gap-1 h-[42px] px-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700/80"></div>
+            <input type="hidden" id="entry-confidence" value="3" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">Hours Spent</label>
+            <input
+              type="number"
+              id="entry-hours"
+              min="0"
+              step="0.25"
+              value="1"
+              placeholder="e.g. 1.5"
+              class="w-full px-3.5 py-2.5 text-sm rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700/80 focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+            />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">Date Added</label>
+            <input
+              type="date"
+              id="entry-date-added"
+              required
+              class="w-full px-3.5 py-2.5 text-sm rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700/80 focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+            />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">Last Reviewed</label>
+            <input
+              type="date"
+              id="entry-last-reviewed"
+              required
+              class="w-full px-3.5 py-2.5 text-sm rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700/80 focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">Key Takeaways / Notes <span class="text-zinc-400 font-normal">(supports `- bullet` points)</span></label>
+          <textarea
+            id="entry-notes"
+            rows="4"
+            placeholder="- Main concept learned&#10;- Important edge cases or trade-offs&#10;- Commands or code snippets to remember"
+            class="w-full px-3.5 py-2.5 text-sm rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700/80 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 font-mono text-xs leading-relaxed"
+          ></textarea>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">Resource URL</label>
+            <input
+              type="url"
+              id="entry-resource-url"
+              placeholder="https://go.dev/doc/..."
+              class="w-full px-3.5 py-2.5 text-sm rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700/80 focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+            />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">Tags <span class="text-zinc-400 font-normal">(comma-separated)</span></label>
+            <input
+              type="text"
+              id="entry-tags"
+              placeholder="#interview, #memory, #patterns"
+              class="w-full px-3.5 py-2.5 text-sm rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700/80 focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+            />
+          </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-3 border-t border-zinc-200 dark:border-zinc-800">
+          <button type="button" onclick="closeEntryModal()" class="px-4 py-2 rounded-xl text-sm font-medium text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors">
+            Cancel
+          </button>
+          <button type="submit" class="px-5 py-2 rounded-xl text-sm font-medium bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm shadow-indigo-600/20 transition-all">
+            Save Entry
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Supabase Sync Settings Modal -->
+  <div id="supabase-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+    <div class="bg-surface-light dark:bg-surface-dark border border-zinc-200 dark:border-zinc-800 rounded-2xl w-full max-w-lg p-6 shadow-2xl space-y-5">
+      <div class="flex items-start justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="p-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+            <i data-lucide="database" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="text-base font-semibold">Supabase Sync Settings</h3>
+            <p class="text-xs text-zinc-500 dark:text-zinc-400">Table: <code id="cfg-table-label" class="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 font-mono">learning_entries</code></p>
+          </div>
+        </div>
+        <button onclick="closeSupabaseModal()" class="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">Supabase Project URL</label>
+          <input
+            type="url"
+            id="cfg-supabase-url"
+            placeholder="https://your-project-ref.supabase.co"
+            class="w-full px-3.5 py-2.5 text-sm font-mono rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700/80 focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+          />
+          <p class="text-[11px] text-zinc-500 mt-1">Overrides are saved locally in <code class="font-mono">learnlog_supabase_config</code>.</p>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">Publishable Key <span class="text-emerald-600 dark:text-emerald-400 font-normal">(Safe for browser)</span></label>
+          <input
+            type="text"
+            id="cfg-supabase-key"
+            placeholder="sb_publishable_..."
+            class="w-full px-3.5 py-2.5 text-xs font-mono rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700/80 focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+          />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">Table Name</label>
+          <input
+            type="text"
+            id="cfg-supabase-table"
+            placeholder="learning_entries"
+            class="w-full px-3.5 py-2.5 text-sm font-mono rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700/80 focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+          />
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-zinc-200 dark:border-zinc-800">
+        <button onclick="saveSupabaseConfig()" class="py-2.5 px-4 rounded-xl text-sm font-medium bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm transition-all">
+          Save &amp; Reconnect
+        </button>
+        <button onclick="refreshFromSupabase()" class="py-2.5 px-4 rounded-xl text-sm font-medium bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-all inline-flex items-center justify-center gap-1.5">
+          <i data-lucide="refresh-cw" class="w-4 h-4"></i> Refresh from Supabase
+        </button>
+        <button onclick="pushLocalToSupabase()" class="sm:col-span-2 py-2.5 px-4 rounded-xl text-sm font-medium bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition-all inline-flex items-center justify-center gap-1.5">
+          <i data-lucide="cloud-upload" class="w-4 h-4"></i> Push Local to Supabase
+        </button>
+      </div>
+
+      <div class="pt-3 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3">
+        <p class="text-[11px] text-zinc-500 dark:text-zinc-400">Clear only the browser cache (<code class="font-mono">learnlog_entries_v1</code>). Remote Supabase rows stay intact.</p>
+        <button onclick="closeSupabaseModal(); openClearModal();" class="shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium text-red-600 dark:text-red-400 bg-red-500/10 hover:bg-red-500/20 transition-colors">
+          Clear All Local Entries
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirmation Modal (Clear All Local Entries) -->
+  <div id="clear-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+    <div class="bg-surface-light dark:bg-surface-dark border border-zinc-200 dark:border-zinc-800 rounded-2xl w-full max-w-sm p-6 shadow-2xl space-y-4">
+      <div class="flex items-center gap-3 text-red-600 dark:text-red-400">
+        <div class="p-2 rounded-xl bg-red-500/10">
+          <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+        </div>
+        <h3 class="text-base font-semibold">Clear All Local Entries?</h3>
+      </div>
+      <p class="text-sm text-zinc-600 dark:text-zinc-400">
+        This removes <code class="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 font-mono text-xs">learnlog_entries_v1</code> from your browser and clears the current view. Your remote rows in Supabase will <strong>not</strong> be deleted.
+      </p>
+      <div class="flex flex-col gap-2 pt-2">
+        <button onclick="clearAllLocalEntries()" class="w-full py-2.5 rounded-xl text-sm font-medium bg-red-600 hover:bg-red-500 text-white transition-colors">
+          Yes, Clear All Local Entries
+        </button>
+        <button onclick="closeClearModal()" class="w-full py-2 rounded-xl text-sm font-medium text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 transition-colors">
+          Cancel
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden items-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-sm font-medium shadow-lg transition-all">
+    <i data-lucide="check" class="w-4 h-4 text-emerald-400 dark:text-emerald-600"></i>
+    <span id="toast-msg">Saved</span>
+  </div>
+
+  <script>
+    // =========================================================================
+    // SUPABASE & RENDER ENV CONFIG (No hardcoded URLs or keys)
+    // =========================================================================
+    const ENV_CFG = window.LEARNLOG_CONFIG || {};
+    const SUPABASE_URL_DEFAULT = ENV_CFG.SUPABASE_URL || '';
+    const SUPABASE_PUBLISHABLE_KEY_DEFAULT = ENV_CFG.SUPABASE_PUBLISHABLE_KEY || '';
+    const TABLE_NAME_DEFAULT = ENV_CFG.TABLE_NAME || 'learning_entries';
+
+    const STORAGE_KEY = 'learnlog_entries_v1';
+    const THEME_KEY = 'learnlog_theme_v1';
+    const SUPABASE_CFG_KEY = 'learnlog_supabase_config';
+
+    let supabaseClient = null;
+    let activeTableName = TABLE_NAME_DEFAULT;
+    let syncState = 'local'; // 'synced' | 'local' | 'error'
+
+    const DEFAULT_CATEGORIES = ['System Design', 'Go & Backend', 'Rust & Internals', 'Databases', 'General'];
+    const STATUSES = ['All', 'Not Started', 'In Progress', 'Needs Review', 'Mastered'];
+
+    const CATEGORY_COLORS = {
+      'System Design': '#6366f1',
+      'Go & Backend': '#06b6d4',
+      'Rust & Internals': '#f97316',
+      'Databases': '#8b5cf6',
+      'General': '#f59e0b'
+    };
+
+    const STATUS_STYLES = {
+      'Not Started': 'bg-zinc-500/10 text-zinc-600 dark:text-zinc-300 border-zinc-500/20',
+      'In Progress': 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20',
+      'Needs Review': 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20',
+      'Mastered': 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
+    };
+
+    function todayISO() {
+      return new Date().toISOString().split('T')[0];
+    }
+
+    function daysAgoISO(days) {
+      const d = new Date();
+      d.setDate(d.getDate() - days);
+      return d.toISOString().split('T')[0];
+    }
+
+    // App State — starts completely empty (NO dummy / starter entries)
+    let entries = [];
+    let currentTab = 'dashboard';
+    let viewMode = 'grid';
+    let selectedCategory = 'All';
+    let selectedStatus = 'All';
+
+    // =========================================================================
+    // SUPABASE CLIENT & SYNC HELPERS
+    // =========================================================================
+    function getSupabaseConfig() {
+      try {
+        const raw = localStorage.getItem(SUPABASE_CFG_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          return {
+            url: (parsed.url || SUPABASE_URL_DEFAULT).trim(),
+            key: (parsed.key || SUPABASE_PUBLISHABLE_KEY_DEFAULT).trim(),
+            table: (parsed.table || TABLE_NAME_DEFAULT).trim() || TABLE_NAME_DEFAULT
+          };
+        }
+      } catch {
+        // Fallback to Render env / defaults
+      }
+      return {
+        url: SUPABASE_URL_DEFAULT,
+        key: SUPABASE_PUBLISHABLE_KEY_DEFAULT,
+        table: TABLE_NAME_DEFAULT
+      };
+    }
+
+    function initSupabaseClient() {
+      const { url, key, table } = getSupabaseConfig();
+      activeTableName = table;
+      const label = document.getElementById('cfg-table-label');
+      if (label) label.textContent = activeTableName;
+
+      const isConfigured =
+        window.supabase &&
+        url.startsWith('https://') &&
+        key.length > 10;
+
+      if (isConfigured) {
+        supabaseClient = window.supabase.createClient(url, key);
+        return supabaseClient;
+      }
+      supabaseClient = null;
+      setSyncBadge('local', 'Local Mode');
+      return null;
+    }
+
+    function setSyncBadge(state, label) {
+      syncState = state;
+      const btn = document.getElementById('sync-status-btn');
+      const dot = document.getElementById('sync-status-dot');
+      const text = document.getElementById('sync-status-text');
+      text.textContent = label;
+
+      if (state === 'synced') {
+        btn.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border transition-colors cursor-pointer shrink-0 bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-400';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-500';
+      } else if (state === 'error') {
+        btn.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border transition-colors cursor-pointer shrink-0 bg-red-500/10 border-red-500/30 text-red-700 dark:text-red-400';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-red-500';
+      } else {
+        btn.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border transition-colors cursor-pointer shrink-0 bg-zinc-100 dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-zinc-400';
+      }
+    }
+
+    function persistLocal() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+    }
+
+    function loadLocal() {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return [];
+      try {
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function toDbRow(entry) {
+      return {
+        id: entry.id,
+        title: entry.title,
+        category: entry.category,
+        status: entry.status,
+        confidence: Number(entry.confidence) || 3,
+        hours: Number(entry.hours) || 0,
+        notes: entry.notes || '',
+        resource_url: entry.resource_url || '',
+        tags: Array.isArray(entry.tags) ? entry.tags : [],
+        date_added: entry.date_added || todayISO(),
+        last_reviewed: entry.last_reviewed || todayISO(),
+        updated_at: new Date().toISOString()
+      };
+    }
+
+    async function loadEntries() {
+      const client = initSupabaseClient();
+      if (client) {
+        try {
+          const { data, error } = await client
+            .from(activeTableName)
+            .select('*')
+            .order('date_added', { ascending: false });
+
+          if (error) throw error;
+          setSyncBadge('synced', 'Supabase Synced');
+
+          if (data && data.length > 0) {
+            entries = data;
+            persistLocal();
+            return;
+          }
+          // Remote table is empty — keep local cache (empty [] if nothing saved yet)
+          entries = loadLocal();
+          return;
+        } catch (err) {
+          console.warn('Supabase select failed, falling back to localStorage:', err);
+          setSyncBadge('error', 'Sync Error');
+        }
+      } else {
+        setSyncBadge('local', 'Local Mode');
+      }
+
+      entries = loadLocal();
+    }
+
+    async function refreshFromSupabase() {
+      const client = initSupabaseClient();
+      if (!client) {
+        showToast('Enter a valid Supabase Project URL & Publishable Key');
+        return;
+      }
+      try {
+        const { data, error } = await client
+          .from(activeTableName)
+          .select('*')
+          .order('date_added', { ascending: false });
+
+        if (error) throw error;
+        entries = Array.isArray(data) ? data : [];
+        persistLocal();
+        setSyncBadge('synced', 'Supabase Synced');
+        render();
+        showToast(`Synced ${entries.length} entries from Supabase`);
+      } catch (err) {
+        console.error('Refresh failed:', err);
+        setSyncBadge('error', 'Sync Error');
+        showToast('Refresh failed — check table & RLS policy');
+      }
+    }
+
+    async function upsertEntryRemote(entry) {
+      if (!supabaseClient) return;
+      try {
+        const { error } = await supabaseClient.from(activeTableName).upsert(toDbRow(entry));
+        if (error) throw error;
+        setSyncBadge('synced', 'Supabase Synced');
+      } catch (err) {
+        console.warn('Supabase upsert failed:', err);
+        setSyncBadge('error', 'Sync Error');
+      }
+    }
+
+    async function deleteEntryRemote(id) {
+      if (!supabaseClient) return;
+      try {
+        const { error } = await supabaseClient.from(activeTableName).delete().eq('id', id);
+        if (error) throw error;
+        setSyncBadge('synced', 'Supabase Synced');
+      } catch (err) {
+        console.warn('Supabase delete failed:', err);
+        setSyncBadge('error', 'Sync Error');
+      }
+    }
+
+    async function pushLocalToSupabase() {
+      const inputUrl = document.getElementById('cfg-supabase-url').value.trim();
+      const inputKey = document.getElementById('cfg-supabase-key').value.trim();
+      const inputTable = document.getElementById('cfg-supabase-table').value.trim() || TABLE_NAME_DEFAULT;
+
+      localStorage.setItem(SUPABASE_CFG_KEY, JSON.stringify({ url: inputUrl, key: inputKey, table: inputTable }));
+
+      const client = initSupabaseClient();
+      if (!client) {
+        showToast('Enter a valid Supabase Project URL & Publishable Key');
+        return;
+      }
+
+      if (entries.length === 0) {
+        showToast('No local entries to push');
+        return;
+      }
+
+      try {
+        const payload = entries.map(toDbRow);
+        const { error } = await client.from(activeTableName).upsert(payload);
+        if (error) throw error;
+        setSyncBadge('synced', 'Supabase Synced');
+        closeSupabaseModal();
+        showToast(`Pushed ${payload.length} entries to Supabase!`);
+      } catch (err) {
+        console.error('Push failed:', err);
+        setSyncBadge('error', 'Sync Error');
+        showToast('Sync failed — check table & RLS policy');
+      }
+    }
+
+    // =========================================================================
+    // APP INITIALIZATION & UI HELPERS
+    // =========================================================================
+    async function init() {
+      const savedTheme = localStorage.getItem(THEME_KEY);
+      if (savedTheme === 'light') {
+        document.documentElement.classList.remove('dark');
+      } else {
+        document.documentElement.classList.add('dark');
+      }
+
+      buildStarPicker(3);
+      // Immediate paint from localStorage (defaults to empty [])
+      entries = loadLocal();
+      render();
+
+      await loadEntries();
+      render();
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      toast.classList.remove('hidden');
+      toast.classList.add('flex');
+      setTimeout(() => {
+        toast.classList.add('hidden');
+        toast.classList.remove('flex');
+      }, 2800);
+    }
+
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      localStorage.setItem(THEME_KEY, isDark ? 'dark' : 'light');
+      lucide.createIcons();
+    }
+
+    function switchTab(tab) {
+      currentTab = tab;
+      document.getElementById('view-dashboard').classList.toggle('hidden', tab !== 'dashboard');
+      document.getElementById('view-review').classList.toggle('hidden', tab !== 'review');
+      renderTabs();
+      render();
+    }
+
+    function renderTabs() {
+      const activeDesktop = 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-sm';
+      const inactiveDesktop = 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100';
+
+      document.getElementById('tab-dashboard').className = `tab-btn px-3.5 py-1.5 rounded-lg text-sm font-medium transition-all flex items-center gap-2 ${currentTab === 'dashboard' ? activeDesktop : inactiveDesktop}`;
+      document.getElementById('tab-review').className = `tab-btn px-3.5 py-1.5 rounded-lg text-sm font-medium transition-all flex items-center gap-2 ${currentTab === 'review' ? activeDesktop : inactiveDesktop}`;
+
+      const activeMob = 'bg-indigo-600 text-white';
+      const inactiveMob = 'bg-zinc-100 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400';
+      document.getElementById('tab-dashboard-mobile').className = `flex-1 py-1.5 px-3 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 ${currentTab === 'dashboard' ? activeMob : inactiveMob}`;
+      document.getElementById('tab-review-mobile').className = `flex-1 py-1.5 px-3 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 ${currentTab === 'review' ? activeMob : inactiveMob}`;
+    }
+
+    function setViewMode(mode) {
+      viewMode = mode;
+      render();
+    }
+
+    function getCategoryColor(cat) {
+      if (CATEGORY_COLORS[cat]) return CATEGORY_COLORS[cat];
+      const palette = ['#10b981', '#ec4899', '#14b8a6', '#eab308', '#64748b'];
+      let hash = 0;
+      for (let i = 0; i < cat.length; i++) hash = cat.charCodeAt(i) + ((hash << 5) - hash);
+      return palette[Math.abs(hash) % palette.length];
+    }
+
+    function calculateStreak(items) {
+      const uniqueDates = [...new Set(
+        items
+          .filter(i => (Number(i.hours) || 0) > 0 || i.status === 'Mastered')
+          .map(i => i.last_reviewed || i.date_added)
+      )].filter(Boolean).sort().reverse();
+
+      if (uniqueDates.length === 0) return 0;
+
+      const latestStr = uniqueDates[0];
+      const todayStr = todayISO();
+      const yesterdayStr = daysAgoISO(1);
+      if (latestStr !== todayStr && latestStr !== yesterdayStr) return 0;
+
+      let streak = 0;
+      let cursor = latestStr === todayStr ? new Date() : new Date(Date.now() - 86400000);
+      cursor.setHours(0, 0, 0, 0);
+
+      while (true) {
+        const iso = cursor.toISOString().split('T')[0];
+        if (uniqueDates.includes(iso)) {
+          streak++;
+          cursor.setDate(cursor.getDate() - 1);
+        } else {
+          break;
+        }
+      }
+      return streak;
+    }
+
+    function renderStats() {
+      const total = entries.length;
+      const mastered = entries.filter(e => e.status === 'Mastered').length;
+      const inProgress = entries.filter(e => e.status === 'In Progress').length;
+      const needsReview = entries.filter(e => e.status === 'Needs Review').length;
+      const totalHours = entries.reduce((sum, e) => sum + (Number(e.hours) || 0), 0).toFixed(1);
+      const streak = calculateStreak(entries);
+
+      document.getElementById('stat-total').textContent = total;
+      document.getElementById('stat-mastered').textContent = mastered;
+      document.getElementById('stat-inprogress').textContent = inProgress;
+      document.getElementById('stat-review').textContent = needsReview;
+      document.getElementById('stat-hours').textContent = totalHours;
+      document.getElementById('stat-streak').textContent = streak;
+
+      const masteryPct = total > 0 ? Math.round((mastered / total) * 100) : 0;
+      document.getElementById('overall-mastery-label').textContent = `${masteryPct}% mastered`;
+
+      const queueCount = getReviewQueue().length;
+      document.getElementById('review-badge-count').textContent = queueCount;
+      document.getElementById('review-badge-count-mobile').textContent = queueCount;
+
+      const bar = document.getElementById('category-bar');
+      const legend = document.getElementById('category-legend');
+      bar.innerHTML = '';
+      legend.innerHTML = '';
+
+      if (total === 0) {
+        legend.innerHTML = '<span class="text-zinc-400">No entries yet. Click "+ Add First Learning" below to start tracking.</span>';
+        return;
+      }
+
+      const counts = {};
+      entries.forEach(e => {
+        counts[e.category] = (counts[e.category] || 0) + 1;
+      });
+
+      Object.keys(counts).forEach(cat => {
+        const count = counts[cat];
+        const pct = (count / total) * 100;
+        const color = getCategoryColor(cat);
+
+        const seg = document.createElement('div');
+        seg.style.width = `${pct}%`;
+        seg.style.backgroundColor = color;
+        seg.title = `${cat}: ${count} (${Math.round(pct)}%)`;
+        seg.className = 'h-full transition-all duration-500';
+        bar.appendChild(seg);
+
+        const item = document.createElement('div');
+        item.className = 'flex items-center gap-1.5 text-zinc-600 dark:text-zinc-300';
+        item.innerHTML = `
+          <span class="w-2.5 h-2.5 rounded-full" style="background-color:${color}"></span>
+          <span class="font-medium">${escapeHtml(cat)}</span>
+          <span class="text-zinc-400">${count}</span>
+        `;
+        legend.appendChild(item);
+      });
+    }
+
+    function renderFilters() {
+      const catContainer = document.getElementById('category-filters');
+      const statContainer = document.getElementById('status-filters');
+
+      const dynamicCategories = ['All', ...new Set([...DEFAULT_CATEGORIES, ...entries.map(e => e.category).filter(Boolean)])];
+
+      catContainer.innerHTML = dynamicCategories.map(cat => {
+        const active = selectedCategory === cat;
+        return `<button onclick="setCategory('${escapeJs(cat)}')" class="whitespace-nowrap px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${
+          active
+            ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-100'
+            : 'bg-surface-light dark:bg-surface-dark text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700'
+        }">${escapeHtml(cat)}</button>`;
+      }).join('');
+
+      statContainer.innerHTML = STATUSES.map(st => {
+        const active = selectedStatus === st;
+        return `<button onclick="setStatus('${st}')" class="whitespace-nowrap px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${
+          active
+            ? 'bg-indigo-600 text-white border-indigo-600'
+            : 'bg-surface-light dark:bg-surface-dark text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700'
+        }">${st}</button>`;
+      }).join('');
+
+      const activeView = 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-sm';
+      const inactiveView = 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100';
+      document.getElementById('view-grid-btn').className = `p-1.5 rounded-lg transition-colors ${viewMode === 'grid' ? activeView : inactiveView}`;
+      document.getElementById('view-table-btn').className = `p-1.5 rounded-lg transition-colors ${viewMode === 'table' ? activeView : inactiveView}`;
+    }
+
+    function setCategory(cat) {
+      selectedCategory = cat;
+      render();
+    }
+
+    function setStatus(st) {
+      selectedStatus = st;
+      render();
+    }
+
+    function getFilteredEntries() {
+      const q = document.getElementById('search-input').value.trim().toLowerCase();
+      const sortBy = document.getElementById('sort-select').value;
+
+      let list = entries.filter(e => {
+        if (selectedCategory !== 'All' && e.category !== selectedCategory) return false;
+        if (selectedStatus !== 'All' && e.status !== selectedStatus) return false;
+        if (q) {
+          const hay = `${e.title} ${e.notes || ''} ${(e.tags || []).join(' ')} ${e.category}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      list.sort((a, b) => {
+        if (sortBy === 'newest') return (b.date_added || '').localeCompare(a.date_added || '');
+        if (sortBy === 'oldest') return (a.date_added || '').localeCompare(b.date_added || '');
+        if (sortBy === 'confidence-asc') return (Number(a.confidence) || 0) - (Number(b.confidence) || 0);
+        if (sortBy === 'confidence-desc') return (Number(b.confidence) || 0) - (Number(a.confidence) || 0);
+        if (sortBy === 'hours-desc') return (Number(b.hours) || 0) - (Number(a.hours) || 0);
+        if (sortBy === 'title-asc') return (a.title || '').localeCompare(b.title || '');
+        return 0;
+      });
+
+      return list;
+    }
+
+    function getReviewQueue() {
+      return entries
+        .filter(e => e.status === 'Needs Review' || (Number(e.confidence) || 0) <= 3)
+        .sort((a, b) => (Number(a.confidence) || 0) - (Number(b.confidence) || 0));
+    }
+
+    function renderStars(count) {
+      let html = '';
+      for (let i = 1; i <= 5; i++) {
+        const filled = i <= count;
+        html += `<i data-lucide="star" class="w-3.5 h-3.5 ${filled ? 'fill-amber-400 text-amber-400' : 'text-zinc-300 dark:text-zinc-700'}"></i>`;
+      }
+      return `<div class="flex items-center gap-0.5">${html}</div>`;
+    }
+
+    function formatNotesHTML(notes) {
+      if (!notes) return '<p class="text-xs text-zinc-400 italic">No notes added.</p>';
+      const lines = notes.split('\n').filter(l => l.trim().length > 0);
+      return lines.map(line => {
+        const clean = escapeHtml(line.replace(/^[-*]\s*/, ''));
+        return line.trim().startsWith('-') || line.trim().startsWith('*')
+          ? `<li class="ml-3.5 list-disc text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">${clean}</li>`
+          : `<p class="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">${escapeHtml(line)}</p>`;
+      }).join('');
+    }
+
+    function formatHours(hrs) {
+      const h = Number(hrs) || 0;
+      return `${Number.isInteger(h) ? h : h.toFixed(1)}h`;
+    }
+
+    function renderEntries() {
+      const container = document.getElementById('entries-container');
+      const list = getFilteredEntries();
+
+      if (entries.length === 0) {
+        container.innerHTML = `
+          <div class="bg-surface-light dark:bg-surface-dark border border-dashed border-zinc-300 dark:border-zinc-800 rounded-2xl p-12 text-center">
+            <div class="w-12 h-12 rounded-2xl bg-indigo-500/10 flex items-center justify-center mx-auto text-indigo-500 mb-3">
+              <i data-lucide="book-open" class="w-6 h-6"></i>
+            </div>
+            <h3 class="text-base font-semibold">No learnings logged yet</h3>
+            <p class="text-xs text-zinc-500 dark:text-zinc-400 mt-1 max-w-sm mx-auto">
+              Start clean—log your first topic to track progress, confidence, and spaced repetition reviews.
+            </p>
+            <button onclick="openEntryModal()" class="mt-5 inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium shadow-sm shadow-indigo-600/20 transition-all">
+              <i data-lucide="plus" class="w-4 h-4"></i> + Add First Learning
+            </button>
+          </div>
+        `;
+        return;
+      }
+
+      if (list.length === 0) {
+        container.innerHTML = `
+          <div class="bg-surface-light dark:bg-surface-dark border border-dashed border-zinc-300 dark:border-zinc-800 rounded-2xl p-12 text-center">
+            <div class="w-12 h-12 rounded-2xl bg-zinc-100 dark:bg-zinc-900 flex items-center justify-center mx-auto text-zinc-400 mb-3">
+              <i data-lucide="search-x" class="w-6 h-6"></i>
+            </div>
+            <h3 class="text-sm font-semibold">No matching learnings</h3>
+            <p class="text-xs text-zinc-500 mt-1">Try adjusting your search or filter pills.</p>
+          </div>
+        `;
+        return;
+      }
+
+      if (viewMode === 'grid') {
+        container.innerHTML = `
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            ${list.map(entry => {
+              const catColor = getCategoryColor(entry.category);
+              const statusCls = STATUS_STYLES[entry.status] || STATUS_STYLES['Not Started'];
+              return `
+                <article class="group bg-surface-light dark:bg-surface-dark border border-zinc-200/80 dark:border-zinc-800/80 hover:border-indigo-500/40 rounded-2xl p-5 shadow-sm flex flex-col justify-between transition-all">
+                  <div>
+                    <div class="flex items-start justify-between gap-2 mb-3">
+                      <span class="inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1 rounded-full bg-zinc-100 dark:bg-zinc-800/80 text-zinc-700 dark:text-zinc-300">
+                        <span class="w-1.5 h-1.5 rounded-full" style="background-color:${catColor}"></span>
+                        ${escapeHtml(entry.category)}
+                      </span>
+                      <span class="text-[11px] font-medium px-2.5 py-1 rounded-full border ${statusCls}">
+                        ${escapeHtml(entry.status)}
+                      </span>
+                    </div>
+
+                    <h3 class="text-sm font-semibold leading-snug mb-2 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+                      ${escapeHtml(entry.title)}
+                    </h3>
+
+                    <div class="space-y-1 mb-3 line-clamp-3">
+                      ${formatNotesHTML(entry.notes)}
+                    </div>
+
+                    ${entry.tags && entry.tags.length > 0 ? `
+                      <div class="flex flex-wrap gap-1.5 mb-3">
+                        ${entry.tags.map(t => `<span class="text-[11px] px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-900 text-zinc-500 dark:text-zinc-400 font-mono">${escapeHtml(t)}</span>`).join('')}
+                      </div>
+                    ` : ''}
+
+                    ${entry.resource_url ? `
+                      <div class="mb-3">
+                        <a href="${escapeHtml(entry.resource_url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-[11px] text-indigo-600 dark:text-indigo-400 hover:underline">
+                          <i data-lucide="external-link" class="w-3 h-3"></i> Open Resource
+                        </a>
+                      </div>
+                    ` : ''}
+                  </div>
+
+                  <div class="pt-3 border-t border-zinc-100 dark:border-zinc-800/80 flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                      ${renderStars(entry.confidence)}
+                      <span class="text-[11px] text-zinc-400 flex items-center gap-1">
+                        <i data-lucide="clock" class="w-3 h-3"></i> ${formatHours(entry.hours)}
+                      </span>
+                    </div>
+                    <div class="flex items-center gap-1">
+                      <span class="text-[11px] text-zinc-400 mr-1 hidden sm:inline">${entry.last_reviewed || entry.date_added || ''}</span>
+                      <button onclick="openEntryModal('${entry.id}')" title="Edit" class="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors">
+                        <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                      </button>
+                      <button onclick="handleDeleteEntry('${entry.id}')" title="Delete" class="p-1.5 rounded-lg text-zinc-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              `;
+            }).join('')}
+          </div>
+        `;
+      } else {
+        container.innerHTML = `
+          <div class="bg-surface-light dark:bg-surface-dark border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl overflow-hidden shadow-sm">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/50 text-[11px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                    <th class="py-3 px-4 font-semibold">Topic</th>
+                    <th class="py-3 px-4 font-semibold">Category</th>
+                    <th class="py-3 px-4 font-semibold">Status</th>
+                    <th class="py-3 px-4 font-semibold">Confidence</th>
+                    <th class="py-3 px-4 font-semibold">Hours</th>
+                    <th class="py-3 px-4 font-semibold">Last Reviewed</th>
+                    <th class="py-3 px-4 font-semibold text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-zinc-100 dark:divide-zinc-800/70 text-sm">
+                  ${list.map(entry => {
+                    const statusCls = STATUS_STYLES[entry.status] || STATUS_STYLES['Not Started'];
+                    return `
+                      <tr class="hover:bg-zinc-50/70 dark:hover:bg-zinc-800/40 transition-colors">
+                        <td class="py-3 px-4 font-medium">${escapeHtml(entry.title)}</td>
+                        <td class="py-3 px-4 text-xs text-zinc-600 dark:text-zinc-300 whitespace-nowrap">${escapeHtml(entry.category)}</td>
+                        <td class="py-3 px-4 whitespace-nowrap">
+                          <span class="text-[11px] font-medium px-2.5 py-0.5 rounded-full border ${statusCls}">${escapeHtml(entry.status)}</span>
+                        </td>
+                        <td class="py-3 px-4">${renderStars(entry.confidence)}</td>
+                        <td class="py-3 px-4 text-xs text-zinc-500 whitespace-nowrap">${formatHours(entry.hours)}</td>
+                        <td class="py-3 px-4 text-xs text-zinc-500 whitespace-nowrap">${entry.last_reviewed || entry.date_added || '—'}</td>
+                        <td class="py-3 px-4 text-right whitespace-nowrap">
+                          <button onclick="openEntryModal('${entry.id}')" class="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800">
+                            <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                          </button>
+                          <button onclick="handleDeleteEntry('${entry.id}')" class="p-1.5 rounded-lg text-zinc-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                          </button>
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    function renderReviewQueue() {
+      const container = document.getElementById('review-container');
+      const queue = getReviewQueue();
+
+      if (queue.length === 0) {
+        container.innerHTML = `
+          <div class="col-span-full bg-surface-light dark:bg-surface-dark border border-dashed border-emerald-500/40 rounded-2xl p-12 text-center">
+            <div class="w-12 h-12 rounded-2xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center mx-auto mb-3">
+              <i data-lucide="party-popper" class="w-6 h-6"></i>
+            </div>
+            <h3 class="text-sm font-semibold">You're all caught up!</h3>
+            <p class="text-xs text-zinc-500 mt-1">No topics currently need review or have low confidence.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = queue.map(entry => {
+        const statusCls = STATUS_STYLES[entry.status] || STATUS_STYLES['Not Started'];
+        return `
+          <article class="bg-surface-light dark:bg-surface-dark border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl p-5 shadow-sm flex flex-col justify-between gap-4">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <span class="text-[11px] font-medium px-2.5 py-0.5 rounded-full border ${statusCls}">${escapeHtml(entry.status)}</span>
+                <span class="text-[11px] text-zinc-400">Last reviewed: ${entry.last_reviewed || entry.date_added || 'Never'}</span>
+              </div>
+              <h3 class="text-base font-semibold mb-2">${escapeHtml(entry.title)}</h3>
+              <div class="space-y-1 mb-3">
+                ${formatNotesHTML(entry.notes)}
+              </div>
+            </div>
+            <div class="pt-3 border-t border-zinc-100 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-2">
+                <span class="text-xs text-zinc-500">Confidence:</span>
+                ${renderStars(entry.confidence)}
+              </div>
+              <button onclick="markReviewed('${entry.id}')" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium shadow-sm transition-all">
+                <i data-lucide="check" class="w-3.5 h-3.5"></i> Mark Reviewed (+1 Star)
+              </button>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    async function markReviewed(id) {
+      const idx = entries.findIndex(e => e.id === id);
+      if (idx === -1) return;
+      const item = entries[idx];
+      item.last_reviewed = todayISO();
+      item.confidence = Math.min(5, (Number(item.confidence) || 1) + 1);
+      if (item.confidence === 5) {
+        item.status = 'Mastered';
+      }
+      persistLocal();
+      render();
+      showToast(item.confidence === 5 ? 'Mastered! (5 stars)' : 'Marked as reviewed (+1 Star)');
+      await upsertEntryRemote(item);
+    }
+
+    function buildStarPicker(value) {
+      const picker = document.getElementById('star-picker');
+      document.getElementById('entry-confidence').value = value;
+      picker.innerHTML = '';
+      for (let i = 1; i <= 5; i++) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'p-1 focus:outline-none transition-transform hover:scale-110';
+        btn.innerHTML = `<i data-lucide="star" class="w-5 h-5 ${i <= value ? 'fill-amber-400 text-amber-400' : 'text-zinc-300 dark:text-zinc-600'}"></i>`;
+        btn.onclick = () => {
+          buildStarPicker(i);
+          lucide.createIcons();
+        };
+        picker.appendChild(btn);
+      }
+    }
+
+    function openEntryModal(id = null) {
+      const modal = document.getElementById('entry-modal');
+      const form = document.getElementById('entry-form');
+      form.reset();
+
+      if (id) {
+        const entry = entries.find(e => e.id === id);
+        if (!entry) return;
+        document.getElementById('modal-title').textContent = 'Edit Learning Entry';
+        document.getElementById('entry-id').value = entry.id;
+        document.getElementById('entry-title').value = entry.title;
+        document.getElementById('entry-category').value = entry.category;
+        document.getElementById('entry-status').value = entry.status;
+        document.getElementById('entry-hours').value = entry.hours ?? 0;
+        document.getElementById('entry-date-added').value = entry.date_added || todayISO();
+        document.getElementById('entry-last-reviewed').value = entry.last_reviewed || entry.date_added || todayISO();
+        document.getElementById('entry-notes').value = entry.notes || '';
+        document.getElementById('entry-resource-url').value = entry.resource_url || '';
+        document.getElementById('entry-tags').value = (entry.tags || []).join(', ');
+        buildStarPicker(entry.confidence || 3);
+      } else {
+        document.getElementById('modal-title').textContent = "Log Today's Learning";
+        document.getElementById('entry-id').value = '';
+        document.getElementById('entry-category').value = 'System Design';
+        document.getElementById('entry-date-added').value = todayISO();
+        document.getElementById('entry-last-reviewed').value = todayISO();
+        buildStarPicker(3);
+      }
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      lucide.createIcons();
+    }
+
+    function closeEntryModal() {
+      const modal = document.getElementById('entry-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    async function handleSaveEntry(e) {
+      e.preventDefault();
+      const id = document.getElementById('entry-id').value;
+      const title = document.getElementById('entry-title').value.trim();
+      const category = document.getElementById('entry-category').value.trim() || 'General';
+      const status = document.getElementById('entry-status').value;
+      const confidence = Number(document.getElementById('entry-confidence').value) || 3;
+      const hours = Number(document.getElementById('entry-hours').value) || 0;
+      const date_added = document.getElementById('entry-date-added').value || todayISO();
+      const last_reviewed = document.getElementById('entry-last-reviewed').value || todayISO();
+      const notes = document.getElementById('entry-notes').value.trim();
+      const resource_url = document.getElementById('entry-resource-url').value.trim();
+      const tags = document.getElementById('entry-tags').value.split(',').map(s => {
+        const t = s.trim();
+        if (!t) return '';
+        return t.startsWith('#') ? t : `#${t}`;
+      }).filter(Boolean);
+
+      let saved;
+      if (id) {
+        const idx = entries.findIndex(item => item.id === id);
+        if (idx !== -1) {
+          saved = { ...entries[idx], title, category, status, confidence, hours, date_added, last_reviewed, notes, resource_url, tags };
+          entries[idx] = saved;
+        }
+        showToast('Entry updated');
+      } else {
+        saved = {
+          id: 'entry-' + Date.now(),
+          title, category, status, confidence, hours, date_added, last_reviewed, notes, resource_url, tags
+        };
+        entries.unshift(saved);
+        showToast('Learning logged!');
+      }
+
+      persistLocal();
+      closeEntryModal();
+      render();
+      if (saved) await upsertEntryRemote(saved);
+    }
+
+    async function handleDeleteEntry(id) {
+      entries = entries.filter(e => e.id !== id);
+      persistLocal();
+      render();
+      showToast('Entry deleted');
+      await deleteEntryRemote(id);
+    }
+
+    // Supabase Modal Handlers
+    function openSupabaseModal() {
+      const { url, key, table } = getSupabaseConfig();
+      document.getElementById('cfg-supabase-url').value = url;
+      document.getElementById('cfg-supabase-key').value = key;
+      document.getElementById('cfg-supabase-table').value = table;
+      const modal = document.getElementById('supabase-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      lucide.createIcons();
+    }
+
+    function closeSupabaseModal() {
+      const modal = document.getElementById('supabase-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    async function saveSupabaseConfig() {
+      const url = document.getElementById('cfg-supabase-url').value.trim();
+      const key = document.getElementById('cfg-supabase-key').value.trim();
+      const table = document.getElementById('cfg-supabase-table').value.trim() || TABLE_NAME_DEFAULT;
+      if (url || key || table) {
+        localStorage.setItem(SUPABASE_CFG_KEY, JSON.stringify({ url, key, table }));
+      } else {
+        localStorage.removeItem(SUPABASE_CFG_KEY);
+      }
+
+      closeSupabaseModal();
+      await loadEntries();
+      render();
+      showToast(syncState === 'synced' ? 'Supabase Synced!' : 'Saved (Local / Sync Error)');
+    }
+
+    // Export / Import / Clear Local
+    function exportData() {
+      const blob = new Blob([JSON.stringify(entries, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `learnlog-backup-${todayISO()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Backup exported as JSON');
+    }
+
+    function importData(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (!Array.isArray(parsed)) throw new Error('Invalid format');
+          entries = parsed;
+          persistLocal();
+          render();
+          showToast(`Imported ${entries.length} entries`);
+        } catch {
+          showToast('Invalid JSON backup file');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    function openClearModal() {
+      const modal = document.getElementById('clear-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      lucide.createIcons();
+    }
+
+    function closeClearModal() {
+      const modal = document.getElementById('clear-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function clearAllLocalEntries() {
+      localStorage.removeItem(STORAGE_KEY);
+      entries = [];
+      selectedCategory = 'All';
+      selectedStatus = 'All';
+      closeClearModal();
+      render();
+      showToast('All local entries cleared');
+    }
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function escapeJs(str) {
+      return String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    }
+
+    function render() {
+      renderTabs();
+      renderStats();
+      renderFilters();
+      renderEntries();
+      renderReviewQueue();
+      lucide.createIcons();
+    }
+
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
